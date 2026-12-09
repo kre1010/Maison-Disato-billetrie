@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const videoFileName = "VID_20261207_203237_571.mp4"
+
 // PassReservation représente un Disato Pass réservé pour l'événement du 19 juin 2027.
 type PassReservation struct {
 	ID        string    `json:"id"`
@@ -97,11 +99,21 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 func main() {
 	store := NewPassStore()
 
-	// Route dédiée à la vidéo de fond
-	http.HandleFunc("/video_1.mp4", func(w http.ResponseWriter, r *http.Request) {
+	// Sert la feuille de style externe si index.html y fait référence
+	http.HandleFunc("/style.css", func(w http.ResponseWriter, r *http.Request) {
+		stylePath := findStyleFile()
+		if stylePath == "" {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, stylePath)
+	})
+
+	// Route dédiée à la vidéo de fond en boucle
+	http.HandleFunc("/"+videoFileName, func(w http.ResponseWriter, r *http.Request) {
 		videoPath := findVideoFile()
 		if videoPath == "" {
-			http.Error(w, "Vidéo video_1.mp4 introuvable", http.StatusNotFound)
+			http.Error(w, "Vidéo "+videoFileName+" introuvable", http.StatusNotFound)
 			return
 		}
 		http.ServeFile(w, r, videoPath)
@@ -186,11 +198,24 @@ func findHTMLFile() string {
 	return ""
 }
 
+func findStyleFile() string {
+	candidates := []string{
+		"style.css",
+		"static/style.css",
+	}
+	for _, path := range candidates {
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			return path
+		}
+	}
+	return ""
+}
+
 func findVideoFile() string {
 	candidates := []string{
-		"video_1.mp4",
-		"static/video_1.mp4",
-		"videos/video_1.mp4",
+		videoFileName,
+		"static/" + videoFileName,
+		"videos/" + videoFileName,
 	}
 	for _, path := range candidates {
 		if info, err := os.Stat(path); err == nil && !info.IsDir() {

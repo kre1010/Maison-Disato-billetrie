@@ -88,6 +88,9 @@
     }
   </script>
 
+  <!-- Feuille de style externe optionnelle -->
+  <link rel="stylesheet" href="style.css">
+
   <!-- =====================================================================
        STYLES PERSONNALISÉS : VIDÉO FOND PLEIN ÉCRAN, CARTE 3D & ACCESSIBILITÉ
        ===================================================================== -->
@@ -110,7 +113,7 @@
       inset: 0;
       width: 100vw;
       height: 100vh;
-      z-index: -1;
+      z-index: -2;
       overflow: hidden;
       background-color: #0A2E46;
     }
@@ -181,7 +184,7 @@
 
     /* =====================================================================
        ARCHITECTURE DE LA CARTE 3D (TILT, PARALLAXE & FLIP 180°)
-       ===================================================================== -->
+       ===================================================================== */
     .card-scene {
       perspective: 1200px;
     }
@@ -270,48 +273,6 @@
       transform: translateZ(54px);
     }
 
-    /* Perforation de billet physique */
-    .ticket-perforation {
-      position: relative;
-      border-top: 2px dashed rgba(10, 46, 70, 0.25);
-    }
-    .ticket-perforation::before,
-    .ticket-perforation::after {
-      content: '';
-      position: absolute;
-      top: -12px;
-      width: 22px;
-      height: 22px;
-      border-radius: 9999px;
-      background-color: #FAF7F2;
-      border: 1px solid rgba(10, 46, 70, 0.15);
-    }
-    .ticket-perforation::before {
-      left: -29px;
-    }
-    .ticket-perforation::after {
-      right: -29px;
-    }
-
-    /* Impression propre du E-Billet */
-    @media print {
-      body * {
-        visibility: hidden;
-      }
-      #ticket-modal, #ticket-modal * {
-        visibility: visible;
-      }
-      #ticket-modal {
-        position: absolute;
-        inset: 0;
-        background: #ffffff !important;
-        padding: 0 !important;
-      }
-      .no-print {
-        display: none !important;
-      }
-    }
-
     /* =====================================================================
        RESPECT DE LA NORME D'ACCESSIBILITÉ : prefers-reduced-motion
        ===================================================================== */
@@ -321,6 +282,9 @@
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+      }
+      .mediterranean-video-bg video {
+        display: none;
       }
       .card-3d-wrapper {
         transform: none !important;
@@ -333,10 +297,10 @@
 </head>
 <body class="min-h-screen flex flex-col antialiased selection:bg-med-lemon selection:text-med-deep">
 
-  <!-- Arrière-plan vidéo plein écran -->
+  <!-- Arrière-plan vidéo plein écran en boucle -->
   <div class="mediterranean-video-bg" aria-hidden="true">
-    <video autoplay loop muted playsinline preload="auto">
-      <source src="video_1.mp4" type="video/mp4">
+    <video id="bg-video" autoplay loop muted playsinline preload="auto">
+      <source src="VID_20261207_203237_571.mp4" type="video/mp4">
     </video>
   </div>
   <div class="mediterranean-video-overlay" aria-hidden="true"></div>
@@ -687,5 +651,106 @@
       </nav>
     </div>
   </footer>
+
+  <!-- =====================================================================
+       SCRIPT : BOUCLE VIDÉO, CARTE 3D & CONNEXION API GO (/api/passes)
+       ===================================================================== -->
+  <script>
+    const bgVideo = document.getElementById('bg-video');
+    if (bgVideo) {
+      bgVideo.addEventListener('ended', () => {
+        bgVideo.currentTime = 0;
+        bgVideo.play().catch(() => {});
+      });
+    }
+
+    const cardScene = document.getElementById('disato-card-scene');
+    const cardWrapper = document.getElementById('disato-card-wrapper');
+    const solarGlare = document.getElementById('disato-solar-glare');
+    const toggle3dBtn = document.getElementById('toggle-3d-btn');
+    const tiltStatusDot = document.getElementById('tilt-status-dot');
+    const tiltStatusText = document.getElementById('tilt-status-text');
+    const announcer = document.getElementById('a11y-announcer');
+
+    let is3dEnabled = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function sync3dState() {
+      if (!toggle3dBtn || !tiltStatusDot || !tiltStatusText) return;
+      toggle3dBtn.setAttribute('aria-pressed', String(is3dEnabled));
+      tiltStatusText.textContent = is3dEnabled ? 'Actif' : 'Inactif';
+      tiltStatusDot.className = is3dEnabled
+        ? 'w-2 h-2 rounded-full bg-emerald-400'
+        : 'w-2 h-2 rounded-full bg-slate-400';
+      if (!is3dEnabled && cardWrapper) {
+        cardWrapper.style.transform = '';
+      }
+    }
+
+    sync3dState();
+
+    toggle3dBtn?.addEventListener('click', () => {
+      is3dEnabled = !is3dEnabled;
+      sync3dState();
+      if (announcer) {
+        announcer.textContent = is3dEnabled ? 'Effet 3D activé.' : 'Effet 3D désactivé.';
+      }
+    });
+
+    cardScene?.addEventListener('mousemove', (e) => {
+      if (!is3dEnabled || !cardWrapper) return;
+      const rect = cardScene.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / rect.width;
+      const y = (e.clientY - rect.top) / rect.height;
+      const rotateY = (x - 0.5) * 14;
+      const rotateX = (0.5 - y) * 14;
+      cardWrapper.style.transform = `rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg)`;
+      if (solarGlare) {
+        solarGlare.style.setProperty('--glare-x', `${(x * 100).toFixed(1)}%`);
+        solarGlare.style.setProperty('--glare-y', `${(y * 100).toFixed(1)}%`);
+      }
+    });
+
+    cardScene?.addEventListener('mouseleave', () => {
+      if (cardWrapper) cardWrapper.style.transform = '';
+    });
+
+    document.getElementById('flip-to-back-btn')?.addEventListener('click', () => {
+      cardScene?.classList.add('is-flipped');
+    });
+
+    document.getElementById('flip-to-front-btn')?.addEventListener('click', () => {
+      cardScene?.classList.remove('is-flipped');
+    });
+
+    async function reserveDisatoPass() {
+      const fullName = window.prompt('Ton nom complet pour le Disato Pass :');
+      if (!fullName || !fullName.trim()) return;
+      const email = window.prompt('Ton adresse email pour recevoir le pass :');
+      if (!email || !email.trim()) return;
+
+      try {
+        const res = await fetch('/api/passes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ full_name: fullName.trim(), email: email.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          window.alert(data.error || 'Impossible de réserver le pass.');
+          return;
+        }
+        const badge = document.getElementById('cart-count-badge');
+        if (badge) {
+          badge.textContent = String((parseInt(badge.textContent || '0', 10) || 0) + 1);
+        }
+        window.alert(`Disato Pass confirmé !\nCode : ${data.pass_code}\nNom : ${data.full_name}`);
+      } catch {
+        window.alert('Erreur réseau lors de la connexion au serveur Go.');
+      }
+    }
+
+    document.getElementById('card-add-to-cart-btn')?.addEventListener('click', reserveDisatoPass);
+    document.getElementById('back-add-to-cart-btn')?.addEventListener('click', reserveDisatoPass);
+  </script>
 </body>
 </html>
